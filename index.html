@@ -413,7 +413,7 @@ function showFormula(stat) {
       break;
     }
         case 'Accuracy': msg = "Accuracy = (Correct character attempts / Total character attempts) × 100. Corrected mistakes still count; backspaces do not."; break;
-        case 'Error Rate': msg = "Error Rate: Total number of wrong and partially typed words."; break;
+        case 'Error Rate': msg = "Error Rate: Total incorrect character attempts, including mistakes that were later corrected. Backspaces are not counted as errors."; break;
         case 'Backspaces': msg = "Backspaces: Total count of backspace key presses detected."; break;
         case 'Wrong': msg = "Wrong: Count of words where the spelling did not match the source."; break;
     }
@@ -428,7 +428,7 @@ let wpmDisplay = document.getElementById("wpm"), netDisplay = document.getElemen
 let errRateDisplay = document.getElementById("errRate"), backDisplay = document.getElementById("backCount"), wrongDisplay = document.getElementById("wrongCount");
 
 let timer, initialTime, currentTime, isRunning = false, backspaceOn = true, backspaces = 0;
-let previousInput = "", characterAttempts = 0, correctAttempts = 0;
+let previousInput = "", characterAttempts = 0, correctAttempts = 0, incorrectAttempts = 0;
 const favorites = JSON.parse(localStorage.getItem("favorites") || "[]");
 const savedResults = JSON.parse(localStorage.getItem("results") || "[]");
 
@@ -497,7 +497,7 @@ function resetTestState() {
   timeDisplay.innerText = `${Math.floor(currentTime/60).toString().padStart(2,'0')}:${(currentTime%60).toString().padStart(2,'0')}`;
   timeDisplay.classList.remove("vibrate-active");
   input.value=""; input.disabled=false; backspaces = 0;
-  previousInput = ""; characterAttempts = 0; correctAttempts = 0;
+  previousInput = ""; characterAttempts = 0; correctAttempts = 0; incorrectAttempts = 0;
   wpmDisplay.innerText="0"; netDisplay.innerText="0"; accDisplay.innerText="100%";
   errRateDisplay.innerText="0"; backDisplay.innerText="0"; wrongDisplay.innerText="0";
   const custom = document.getElementById("customText").value.trim();
@@ -530,6 +530,7 @@ input.addEventListener("input", () => {
     for (let i = start; i < newEnd; i++) {
         characterAttempts++;
         if (value[i] === target[i]) correctAttempts++;
+        else incorrectAttempts++;
     }
     previousInput = value;
     handleTyping();
@@ -649,7 +650,7 @@ function handleTyping() {
         : 100;
     accDisplay.innerText = Math.min(accuracy, 100) + "%";
     wrongDisplay.innerText = wrongWords;
-    errRateDisplay.innerText = (wrongWords + partialWords) + " errs";
+    errRateDisplay.innerText = incorrectAttempts + " errs";
     backDisplay.innerText = backspaces;
     const allCorrect = spans.every(s => s.className === "correct" || (s.textContent.trim() === "" && s.className === ""));
     if (document.getElementById("autoSubmitToggle").checked && allCorrect && typedRaw.length >= targetTextClean.length) {
