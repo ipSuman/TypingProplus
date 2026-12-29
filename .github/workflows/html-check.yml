@@ -29,7 +29,7 @@ jobs:
           sudo apt-get install --yes tidy
 
       - name: Validate HTML syntax
-        run: tidy --quiet --errors index.html
+        run: tidy -q -e index.html
 
       - name: Check inline JavaScript syntax
         run: |
