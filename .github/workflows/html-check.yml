@@ -1,0 +1,77 @@
+name: HTML checks
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "index.html"
+      - ".github/workflows/html-check.yml"
+  pull_request:
+    paths:
+      - "index.html"
+      - ".github/workflows/html-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate HTML and inline JavaScript
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install HTML Tidy
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes tidy
+
+      - name: Validate HTML syntax
+        run: tidy --quiet --errors index.html
+
+      - name: Check inline JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          class ScriptExtractor(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.in_inline_script = False
+                  self.current = []
+                  self.scripts = []
+
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "script":
+                      attrs = dict(attrs)
+                      self.in_inline_script = "src" not in attrs
+                      self.current = []
+
+              def handle_data(self, data):
+                  if self.in_inline_script:
+                      self.current.append(data)
+
+              def handle_endtag(self, tag):
+                  if tag.lower() == "script" and self.in_inline_script:
+                      self.scripts.append("".join(self.current))
+                      self.in_inline_script = False
+                      self.current = []
+
+          parser = ScriptExtractor()
+          parser.feed(Path("index.html").read_text(encoding="utf-8"))
+          parser.close()
+
+          for number, source in enumerate(parser.scripts, start=1):
+              Path(f"/tmp/inline-script-{number}.js").write_text(source, encoding="utf-8")
+
+          print(f"Extracted {len(parser.scripts)} inline script block(s).")
+          PY
+
+          for script in /tmp/inline-script-*.js; do
+            [ -f "$script" ] || continue
+            echo "Checking $script"
+            node --check "$script"
+          done
