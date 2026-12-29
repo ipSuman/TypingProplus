@@ -608,10 +608,10 @@ function handleTyping() {
 
     const minsElapsed = ((initialTime - currentTime) / 60) || 0.001;
     const typedWords = typedRaw.trim() ? typedRaw.trim().split(/\s+/).length : 0;
-    const grossWpm = Math.round(typedWords / minsElapsed);
-    wpmDisplay.innerText = grossWpm;
-    const errorWords = wrongWords + Math.ceil(partialWords * 0.6);
     const mode = document.getElementById("formulaMode").value;
+    const grossWpm = Math.round((mode === "usual" ? totalTypedKeystrokes / 5 : typedWords) / minsElapsed);
+    wpmDisplay.innerText = grossWpm;
+
     let netWpm;
     if (mode === "rrb") {
         const finalMistakes = Math.max(0, wrongWords + partialWords / 2 - 0.05 * typedWords);
