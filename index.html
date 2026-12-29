@@ -403,7 +403,7 @@ function showFormula(stat) {
     switch(stat) {
         case 'WPM': msg = "WPM: Total typed words / time in minutes."; break;
         case 'Net Speed': msg = "Net Speed: (Typed words - ((Mistakes - 0.05 × Typed words) × 10)) / Time in minutes."; break;
-        case 'Accuracy': msg = "Accuracy: (Correct Keystrokes / Total Typed Keystrokes) * 100%."; break;
+        case 'Accuracy': msg = "Accuracy = (Correct character attempts / Total character attempts) × 100. Corrected mistakes still count; backspaces do not."; break;
         case 'Error Rate': msg = "Error Rate: Total number of wrong and partially typed words."; break;
         case 'Backspaces': msg = "Backspaces: Total count of backspace key presses detected."; break;
         case 'Wrong': msg = "Wrong: Count of words where the spelling did not match the source."; break;
@@ -419,6 +419,7 @@ let wpmDisplay = document.getElementById("wpm"), netDisplay = document.getElemen
 let errRateDisplay = document.getElementById("errRate"), backDisplay = document.getElementById("backCount"), wrongDisplay = document.getElementById("wrongCount");
 
 let timer, initialTime, currentTime, isRunning = false, backspaceOn = true, backspaces = 0;
+let previousInput = "", characterAttempts = 0, correctAttempts = 0;
 const favorites = JSON.parse(localStorage.getItem("favorites") || "[]");
 const savedResults = JSON.parse(localStorage.getItem("results") || "[]");
 
@@ -487,6 +488,7 @@ function resetTestState() {
   timeDisplay.innerText = `${Math.floor(currentTime/60).toString().padStart(2,'0')}:${(currentTime%60).toString().padStart(2,'0')}`;
   timeDisplay.classList.remove("vibrate-active");
   input.value=""; input.disabled=false; backspaces = 0;
+  previousInput = ""; characterAttempts = 0; correctAttempts = 0;
   wpmDisplay.innerText="0"; netDisplay.innerText="0"; accDisplay.innerText="100%";
   errRateDisplay.innerText="0"; backDisplay.innerText="0"; wrongDisplay.innerText="0";
   const custom = document.getElementById("customText").value.trim();
@@ -506,7 +508,23 @@ input.addEventListener("keydown", e => {
     }
 });
 
-input.addEventListener("input", () => { handleTyping(); });
+// Count inserted character attempts, including mistakes later corrected.
+input.addEventListener("input", () => {
+    const value = input.value;
+    let start = 0;
+    while (start < previousInput.length && start < value.length &&
+           previousInput[start] === value[start]) start++;
+    let oldEnd = previousInput.length, newEnd = value.length;
+    while (oldEnd > start && newEnd > start &&
+           previousInput[oldEnd - 1] === value[newEnd - 1]) { oldEnd--; newEnd--; }
+    const target = textDisplay.textContent;
+    for (let i = start; i < newEnd; i++) {
+        characterAttempts++;
+        if (value[i] === target[i]) correctAttempts++;
+    }
+    previousInput = value;
+    handleTyping();
+});
 
 // Typing Engine Logic preserved
 function handleTyping() {
@@ -573,8 +591,8 @@ function handleTyping() {
     const errorWords = wrongWords + Math.ceil(partialWords * 0.6);
     const netWpm = Math.round((typedWords - ((errorWords - 0.05 * typedWords) * 10)) / minsElapsed);
     netDisplay.innerText = netWpm;
-    const accuracy = totalTypedKeystrokes > 0
-        ? Math.round((correctKeystrokes / totalTypedKeystrokes) * 100)
+    const accuracy = characterAttempts > 0
+        ? Math.round((correctAttempts / characterAttempts) * 100)
         : 100;
     accDisplay.innerText = Math.min(accuracy, 100) + "%";
     wrongDisplay.innerText = wrongWords;
