@@ -281,6 +281,9 @@ button, select, input, textarea {
     <div class="switch-container"><span>Endless</span><label class="switch"><input type="checkbox" id="endlessToggle" onchange="resetTestState()"><span class="slider"></span></label></div>
     <div class="switch-container"><span>Auto-Submit</span><label class="switch"><input type="checkbox" id="autoSubmitToggle" checked><span class="slider"></span></label></div>
     <button class="btn-pill btn-purple" onclick="repeatTest()">↻ Repeat</button>
+    <select id="formulaMode" class="btn-pill btn-purple" aria-label="Net speed formula" onchange="resetTestState()">
+      <option value="usual">Usual</option><option value="rrb">RRB NTPC</option><option value="ssc">SSC (Delhi Police)</option>
+    </select>
     <div class="switch-container" style="margin-left: auto;"><span class="bksp-icon">⌫</span><label class="switch"><input type="checkbox" checked onchange="toggleBackspace(this)"><span class="slider"></span></label></div>
   </div>
 
@@ -402,7 +405,13 @@ function showFormula(stat) {
     let msg = "";
     switch(stat) {
         case 'WPM': msg = "WPM: Total typed words / time in minutes."; break;
-        case 'Net Speed': msg = "Net Speed: (Typed words - ((Mistakes - 0.05 × Typed words) × 10)) / Time in minutes."; break;
+        case 'Net Speed': {
+      const mode = document.getElementById("formulaMode").value;
+      if (mode === "rrb") msg = "RRB NTPC: (Typed words - 10 × final mistakes) / minutes. Final mistakes = full mistakes + half mistakes / 2 - 5% of typed words (minimum zero).";
+      else if (mode === "ssc") msg = "SSC Delhi Police: (Typed strokes / 5 / minutes) - mistakes. Not a universal SSC formula.";
+      else msg = "Usual: (Typed words - ((Mistakes - 0.05 × Typed words) × 10)) / minutes.";
+      break;
+    }
         case 'Accuracy': msg = "Accuracy = (Correct character attempts / Total character attempts) × 100. Corrected mistakes still count; backspaces do not."; break;
         case 'Error Rate': msg = "Error Rate: Total number of wrong and partially typed words."; break;
         case 'Backspaces': msg = "Backspaces: Total count of backspace key presses detected."; break;
@@ -526,6 +535,19 @@ input.addEventListener("input", () => {
     handleTyping();
 });
 
+function editDistance(a, b) {
+    let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+        const row = [i];
+        for (let j = 1; j <= b.length; j++) {
+            row[j] = Math.min(row[j - 1] + 1, prev[j] + 1,
+                prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        }
+        prev = row;
+    }
+    return prev[b.length];
+}
+
 // Typing Engine Logic preserved
 function handleTyping() {
     if (!isRunning && input.value.length > 0) {
@@ -589,7 +611,26 @@ function handleTyping() {
     const grossWpm = Math.round(typedWords / minsElapsed);
     wpmDisplay.innerText = grossWpm;
     const errorWords = wrongWords + Math.ceil(partialWords * 0.6);
-    const netWpm = Math.round((typedWords - ((errorWords - 0.05 * typedWords) * 10)) / minsElapsed);
+    const mode = document.getElementById("formulaMode").value;
+    let netWpm;
+    if (mode === "rrb") {
+        const finalMistakes = Math.max(0, wrongWords + partialWords / 2 - 0.05 * typedWords);
+        netWpm = Math.round((typedWords - 10 * finalMistakes) / minsElapsed);
+    } else if (mode === "ssc") {
+        // Approximate mistakes by character edits within each typed word.
+        // Do not penalize the untyped suffix of the current word.
+        const typed = typedRaw.trim() ? typedRaw.trim().split(/\s+/) : [];
+        let mistakes = 0;
+        for (let i = 0; i < typed.length; i++) {
+            const a = typed[i];
+            let b = i < spans.length ? spans[i].textContent : "";
+            if (i === typed.length - 1 && !/\s$/.test(typedRaw) && b.startsWith(a)) b = a;
+            mistakes += editDistance(a, b);
+        }
+        netWpm = Math.round((totalTypedKeystrokes / 5 / minsElapsed) - mistakes);
+    } else {
+        netWpm = Math.round((typedWords - ((errorWords - 0.05 * typedWords) * 10)) / minsElapsed);
+    }
     netDisplay.innerText = netWpm;
     const accuracy = characterAttempts > 0
         ? Math.round((correctAttempts / characterAttempts) * 100)
@@ -616,9 +657,9 @@ function finishTest() {
   clearInterval(timer); isRunning = false; input.disabled = true;
   timeDisplay.classList.add("vibrate-active");
   const name = document.getElementById("username").value || "Guest";
-  const result = { user: name, net: parseInt(netDisplay.innerText), acc: accDisplay.innerText, time: new Date().toLocaleString() };
+  const result = { formula: document.getElementById("formulaMode").value, user: name, net: parseInt(netDisplay.innerText), acc: accDisplay.innerText, time: new Date().toLocaleString() };
   savedResults.push(result); localStorage.setItem("results", JSON.stringify(savedResults));
-  if(name !== "Guest" && name !== "Admin") { db.ref('leaderboard').push(result); }
+  if(name !== "Guest" && name !== "Admin" && result.formula === "usual") { db.ref('leaderboard').push(result); }
 }
 
 function openLeaderboard() {
