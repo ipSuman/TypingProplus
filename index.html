@@ -323,7 +323,7 @@ button, select, input, textarea {
 
 </div>
 
-<div class="modal" id="modModal"><div class="modal-content" style="max-width: 850px;"><h2>Global Moderator</h2><div style="max-height: 400px; overflow-y: auto;"><table id="modTable"><thead><tr><th>User</th><th>Snippet</th><th>Actions</th></tr></thead><tbody id="modList"></tbody></table></div><br><button class="btn-pill btn-purple" onclick="closeModPanel()">Close</button></div></div>
+<div class="modal" id="modModal"><div class="modal-content" style="max-width: 850px;"><h2>Global Moderator</h2><h3>Pending contributions</h3><div style="max-height: 300px; overflow-y: auto;"><table id="modTable"><thead><tr><th>User</th><th>Snippet</th><th>Actions</th></tr></thead><tbody id="modList"></tbody></table></div><h3>Approved texts</h3><div style="max-height: 300px; overflow-y: auto;"><table><thead><tr><th>User</th><th>Snippet</th><th>Actions</th></tr></thead><tbody id="approvedModList"></tbody></table></div><br><button class="btn-pill btn-purple" onclick="closeModPanel()">Close</button></div></div>
 <div class="modal" id="rankModal"><div class="modal-content"><h2>Global Leaderboard</h2><table id="leaderboardTable"><thead><tr><th>Rank</th><th>User</th><th>Net Speed</th><th>Acc</th></tr></thead><tbody id="leaderboardBody"></tbody></table><h3>Your Progress History</h3><div class="chart-container"><canvas id="performanceChart"></canvas></div><br><button class="btn-pill btn-purple" onclick="closeLeaderboard()">Close</button></div></div>
 <div class="modal" id="contribModal"><div class="modal-content"><h2>Contribute Globally</h2><div class="contrib-form"><textarea id="contribBody" placeholder="Share your favorite text..."></textarea><div style="display:flex; gap:10px; justify-content: flex-end;"><button class="btn-pill btn-purple" onclick="closeContribute()">Cancel</button><button class="btn-pill btn-orange" onclick="submitContribution()">Submit</button></div></div></div></div>
 <div class="modal" id="historyModal"><div class="modal-content"><h2>Local History</h2><div id="historyTable" style="max-height: 300px; overflow-y: auto;"></div><br><button class="btn-pill btn-brown" onclick="clearHistory()">Clear</button><button class="btn-pill btn-purple" onclick="closeHistory()">Close</button></div></div>
@@ -696,7 +696,50 @@ function openModPanel() {
             list.innerHTML += `<tr><td>${d.user}</td><td>${d.text.substring(0, 30)}...</td><td><button class="btn-pill btn-brown mod-action-btn" onclick="useContrib('${k}')">Use</button><button class="btn-pill btn-orange mod-action-btn" onclick="approveContrib('${k}')">Approve</button><button class="btn-pill btn-redblack mod-action-btn" onclick="deleteContrib('${k}')">Del</button></td></tr>`;
         });
     });
+    loadApprovedForAdmin();
     document.getElementById("modModal").style.display = "flex";
+}
+function loadApprovedForAdmin() {
+    const list = document.getElementById("approvedModList");
+    list.innerHTML = "";
+    const loading = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 3; cell.textContent = "Loading...";
+    loading.appendChild(cell); list.appendChild(loading);
+    db.ref("approved_texts").once("value").then(snapshot => {
+        list.innerHTML = "";
+        if (!snapshot.exists()) {
+            cell.textContent = "No approved texts.";
+            list.appendChild(loading);
+            return;
+        }
+        snapshot.forEach(child => {
+            const data = child.val() || {};
+            const row = document.createElement("tr");
+            const user = document.createElement("td");
+            user.textContent = data.user || "Contributor";
+            const snippet = document.createElement("td");
+            const text = typeof data.text === "string" ? data.text : "";
+            snippet.textContent = text.length > 60 ? text.substring(0, 60) + "..." : text;
+            const actions = document.createElement("td");
+            const button = document.createElement("button");
+            button.className = "btn-pill btn-redblack mod-action-btn";
+            button.textContent = "Delete";
+            button.onclick = () => deleteApprovedText(child.key);
+            actions.appendChild(button); row.append(user, snippet, actions); list.appendChild(row);
+        });
+    }).catch(error => {
+        list.innerHTML = ""; cell.textContent = "Could not load approved texts.";
+        list.appendChild(loading); console.error(error);
+    });
+}
+function deleteApprovedText(key) {
+    if (!confirm("Permanently delete this approved text for everyone?")) return;
+    db.ref("approved_texts/" + key).remove().then(() => {
+        loadApprovedForAdmin();
+    }).catch(error => {
+        alert("Could not delete approved text."); console.error(error);
+    });
 }
 function approveContrib(key) { db.ref('contributions/' + key).once('value', (snapshot) => { const data = snapshot.val(); if(data) { db.ref('approved_texts').push(data).then(() => { db.ref('contributions/' + key).remove(); alert("Approved!"); openModPanel(); }); } }); }
 function deleteContrib(key) { if(confirm("Delete globally?")) db.ref('contributions/' + key).remove().then(() => openModPanel()); }
