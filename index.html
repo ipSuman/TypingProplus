@@ -243,6 +243,8 @@ button, select, input, textarea {
 #leaderboardTable th, #leaderboardTable td, #modTable th, #modTable td { padding: 10px; text-align: left; border-bottom: 1px solid var(--sub); }
 .chart-container { background: var(--box-bg); padding: 15px; border-radius: 20px; margin-top: 15px; }
 .mod-action-btn { font-size: 0.7em; padding: 4px 8px; margin-right: 5px; }
+#toast { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); z-index:1100; background:#236b48; color:white; padding:12px 20px; border-radius:12px; box-shadow:0 4px 16px var(--shadow); max-width:90%; text-align:center; }
+#toast.error { background:#9b3030; }
 </style>
 </head>
 
@@ -271,12 +273,14 @@ button, select, input, textarea {
       <option value="120">2 Minutes</option>
       <option value="300">5 Minutes</option>
       <option value="600">10 Minutes</option>
+      <option value="1200">20 Minutes</option>
     </select>
   </div>
 
   <div class="row">
     <div class="switch-container"><span>Endless</span><label class="switch"><input type="checkbox" id="endlessToggle" onchange="resetTestState()"><span class="slider"></span></label></div>
     <div class="switch-container"><span>Auto-Submit</span><label class="switch"><input type="checkbox" id="autoSubmitToggle" checked><span class="slider"></span></label></div>
+    <button class="btn-pill btn-purple" onclick="repeatTest()">↻ Repeat</button>
     <div class="switch-container" style="margin-left: auto;"><span class="bksp-icon">⌫</span><label class="switch"><input type="checkbox" checked onchange="toggleBackspace(this)"><span class="slider"></span></label></div>
   </div>
 
@@ -321,6 +325,7 @@ button, select, input, textarea {
 <div class="modal" id="contribModal"><div class="modal-content"><h2>Contribute Globally</h2><div class="contrib-form"><textarea id="contribBody" placeholder="Share your favorite text..."></textarea><div style="display:flex; gap:10px; justify-content: flex-end;"><button class="btn-pill btn-purple" onclick="closeContribute()">Cancel</button><button class="btn-pill btn-orange" onclick="submitContribution()">Submit</button></div></div></div></div>
 <div class="modal" id="historyModal"><div class="modal-content"><h2>Local History</h2><div id="historyTable" style="max-height: 300px; overflow-y: auto;"></div><br><button class="btn-pill btn-brown" onclick="clearHistory()">Clear</button><button class="btn-pill btn-purple" onclick="closeHistory()">Close</button></div></div>
 
+<div id="toast" role="status" aria-live="polite" hidden></div>
 <script>
 // --- FIREBASE CONFIGURATION preserved ---
 const firebaseConfig = {
@@ -396,8 +401,8 @@ function supportDeveloper() {
 function showFormula(stat) {
     let msg = "";
     switch(stat) {
-        case 'WPM': msg = "WPM (Gross): Total characters typed divided by 5, then divided by time in minutes."; break;
-        case 'Net Speed': msg = "Net Speed (WPM): ((Total Characters / 5) - Mistakes) / Time in minutes."; break;
+        case 'WPM': msg = "WPM: Total typed words / time in minutes."; break;
+        case 'Net Speed': msg = "Net Speed: (Typed words - ((Mistakes - 0.05 × Typed words) × 10)) / Time in minutes."; break;
         case 'Accuracy': msg = "Accuracy: (Correct Keystrokes / Total Typed Keystrokes) * 100%."; break;
         case 'Error Rate': msg = "Error Rate: Total number of wrong and partially typed words."; break;
         case 'Backspaces': msg = "Backspaces: Total count of backspace key presses detected."; break;
@@ -438,9 +443,30 @@ function loadFavoritesMenu() {
 }
 loadFavoritesMenu();
 
+let toastTimeout;
+function showToast(message, error = false) {
+  const toast = document.getElementById("toast");
+  clearTimeout(toastTimeout);
+  toast.textContent = message;
+  toast.classList.toggle("error", error);
+  toast.hidden = false;
+  toastTimeout = setTimeout(() => { toast.hidden = true; }, 3000);
+}
 function saveFavorite() {
   const txt = document.getElementById("customText").value.trim();
-  if(txt) { favorites.push(txt); localStorage.setItem("favorites", JSON.stringify(favorites)); loadFavoritesMenu(); }
+  if (!txt) { showToast("No text to save as a favorite.", true); return; }
+  if (favorites.includes(txt)) { showToast("Text is already in your favorites."); return; }
+  try {
+    const updated = [...favorites, txt];
+    localStorage.setItem("favorites", JSON.stringify(updated));
+    favorites.push(txt);
+    loadFavoritesMenu();
+    showToast("Text saved to favorites.");
+  } catch (e) { showToast("Could not save favorite.", true); }
+}
+function repeatTest() {
+  resetTestState();
+  input.focus();
 }
 
 function loadText(text) {
@@ -541,10 +567,11 @@ function handleTyping() {
     }
 
     const minsElapsed = ((initialTime - currentTime) / 60) || 0.001;
-    const grossWpm = Math.round((totalTypedKeystrokes / 5) / minsElapsed);
+    const typedWords = typedRaw.trim() ? typedRaw.trim().split(/\s+/).length : 0;
+    const grossWpm = Math.round(typedWords / minsElapsed);
     wpmDisplay.innerText = grossWpm;
     const errorWords = wrongWords + Math.ceil(partialWords * 0.6);
-    const netWpm = Math.max(0, Math.round(((totalTypedKeystrokes / 5) - (errorWords * 5)) / minsElapsed));
+    const netWpm = Math.round((typedWords - ((errorWords - 0.05 * typedWords) * 10)) / minsElapsed);
     netDisplay.innerText = netWpm;
     const accuracy = totalTypedKeystrokes > 0
         ? Math.round((correctKeystrokes / totalTypedKeystrokes) * 100)
